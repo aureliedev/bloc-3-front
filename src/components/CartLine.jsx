@@ -1,6 +1,8 @@
 import { formatPrice } from '../utils/format.js'
 
-export default function CartLine({ item, onRemove }) {
+// Une ligne du panier : { id, item }
+export default function CartLine({ line, onRemove }) {
+  const { item } = line
   return (
     <div className="cart-line">
       <span className="cart-line-icon" aria-hidden="true">

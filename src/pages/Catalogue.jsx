@@ -1,8 +1,8 @@
 import ProductCard from '../components/ProductCard.jsx'
-import { useProducts } from '../hooks/useProducts.js'
+import { useItems } from '../hooks/useItems.js'
 
 export default function Catalogue() {
-  const { products } = useProducts()
+  const { items: products, loading } = useItems()
 
   return (
     <section className="catalogue-section page-main">
@@ -18,6 +18,7 @@ export default function Catalogue() {
           <ProductCard key={product.id} product={product} index={index} />
         ))}
       </div>
+      {loading && <p className="empty-state">Chargement des items…</p>}
     </section>
   )
 }

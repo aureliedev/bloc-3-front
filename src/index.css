@@ -590,6 +590,10 @@ input {
 }
 
 .empty-cart {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
   padding: 24px 0;
   color: var(--muted);
 }
@@ -715,32 +719,75 @@ input {
 }
 
 /* ---------- Connexion ---------- */
-.auth-form {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  max-width: 420px;
+.muted {
+  color: var(--muted);
 }
 
-.auth-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-weight: 500;
-}
-
-.auth-form input {
+.notice {
   padding: 12px 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--accent);
   border-radius: 10px;
-  background: var(--surface);
-  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 }
 
-.form-message {
-  min-height: 1.5em;
+.notice code {
+  font-family: var(--mono);
+}
+
+.auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.primary-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  background: var(--ink);
+}
+
+.profile-card {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin: 8px 0 32px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.profile-card h1 {
+  margin-bottom: 4px;
+  font-size: clamp(1.6rem, 4vw, 2.4rem);
+  overflow-wrap: anywhere;
+}
+
+.profile-card p {
   margin: 0;
-  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.profile-avatar {
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.main-nav .nav-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nav-user img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
 }
 
 .about-page p {

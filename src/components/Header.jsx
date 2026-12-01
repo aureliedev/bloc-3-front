@@ -1,8 +1,10 @@
 import { Link, NavLink } from 'react-router-dom'
+import { useAuth } from '../hooks/useAuth.js'
 import { useCart } from '../hooks/useCart.js'
 
 export default function Header() {
   const { count, openDrawer } = useCart()
+  const { isAuthenticated, user } = useAuth()
 
   return (
     <header className="site-header">
@@ -18,7 +20,14 @@ export default function Header() {
         </NavLink>
         <NavLink to="/catalogue">Catalogue</NavLink>
         <NavLink to="/concept">Le concept</NavLink>
-        <NavLink to="/connexion">Connexion</NavLink>
+        {isAuthenticated ? (
+          <NavLink to="/profil" className="nav-user">
+            {user?.picture && <img src={user.picture} alt="" referrerPolicy="no-referrer" />}
+            {user?.given_name || user?.nickname || 'Mon compte'}
+          </NavLink>
+        ) : (
+          <NavLink to="/connexion">Connexion</NavLink>
+        )}
       </nav>
       <button className="cart-button" type="button" onClick={openDrawer} aria-label="Ouvrir le panier">
         Panier <span className="cart-count">{count}</span>

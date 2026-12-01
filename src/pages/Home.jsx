@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ProductCard from '../components/ProductCard.jsx'
 import { categories } from '../data/products.js'
-import { useProducts } from '../hooks/useProducts.js'
+import { useItems } from '../hooks/useItems.js'
 
 export default function Home() {
-  const { products } = useProducts()
+  const { items: products, loading } = useItems()
   const [category, setCategory] = useState('all')
   const [search, setSearch] = useState('')
 
@@ -92,7 +92,10 @@ export default function Home() {
             <ProductCard key={product.id} product={product} index={index} />
           ))}
         </div>
-        {visible.length === 0 && <p className="empty-state">Aucune trouvaille ne correspond à votre recherche.</p>}
+        {loading && <p className="empty-state">Chargement des items…</p>}
+        {!loading && visible.length === 0 && (
+          <p className="empty-state">Aucune trouvaille ne correspond à votre recherche.</p>
+        )}
       </section>
 
       <section className="about-section" aria-labelledby="about-title">

@@ -11,6 +11,8 @@ import Home from './pages/Home.jsx'
 import Login from './pages/Login.jsx'
 import NotFound from './pages/NotFound.jsx'
 import Product from './pages/Product.jsx'
+import Profile from './pages/Profile.jsx'
+import ProtectedRoute from './auth/ProtectedRoute.jsx'
 
 export default function App() {
   const { pathname } = useLocation()
@@ -30,6 +32,14 @@ export default function App() {
           <Route path="/produit/:id" element={<Product />} />
           <Route path="/panier" element={<Cart />} />
           <Route path="/connexion" element={<Login />} />
+          <Route
+            path="/profil"
+            element={
+              <ProtectedRoute>
+                <Profile />
+              </ProtectedRoute>
+            }
+          />
           <Route path="/concept" element={<About />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
