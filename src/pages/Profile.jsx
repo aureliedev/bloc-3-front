@@ -10,9 +10,8 @@ export default function Profile() {
       <div className="profile-card">
         {user.picture && <img className="profile-avatar" src={user.picture} alt="" referrerPolicy="no-referrer" />}
         <div>
-          <h1>{user.name || user.nickname}</h1>
+          <h1>{user.name || user.preferred_username}</h1>
           <p className="muted">{user.email}</p>
-          {user.email_verified === false && <p className="notice">Pensez à vérifier votre adresse email.</p>}
         </div>
       </div>
       <button className="ghost-button" type="button" onClick={logout}>

@@ -3,7 +3,7 @@ import { addCartLine, deleteCart, deleteCartLine, fetchCart } from '../api/cart.
 import { useAuth } from '../hooks/useAuth.js'
 import { CartContext } from '../hooks/useCart.js'
 
-// Item choisi par un visiteur : conservé pendant l'aller-retour vers la page de connexion Auth0.
+// Item choisi par un visiteur : conservé pendant l'aller-retour vers la page de connexion Keycloak.
 const PENDING_KEY = 'collector-pending-item'
 
 function savePendingItem(item) {
@@ -29,7 +29,7 @@ function takePendingItem() {
  * Panier partagé par toutes les pages.
  * Rôles :
  *   - visiteur (non connecté) : peut voir les items, mais pas utiliser le panier ;
- *   - membre (connecté via Auth0) : peut lire, ajouter et retirer des items du panier.
+ *   - membre (connecté via Keycloak) : peut lire, ajouter et retirer des items du panier.
  */
 export function CartProvider({ children }) {
   const auth = useAuth()
@@ -58,26 +58,33 @@ export function CartProvider({ children }) {
     toastTimer.current = setTimeout(() => setToast(''), 2400)
   }, [])
 
-  // Identité envoyée à l'API : jeton Auth0 + identifiant utilisateur.
+  // Échec de connexion (Keycloak arrêté, connexion annulée...) : visible depuis toutes les pages.
+  const authError = auth.error?.message
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
+    if (authError) showToast(`Connexion impossible : ${authError}`)
+  }, [authError, showToast])
+
+  // Identité envoyée à l'API : jeton Keycloak + identifiant utilisateur.
   const getSession = useCallback(async () => {
     const { getToken, user } = authRef.current
     let token
     try {
       token = await getToken()
     } catch (error) {
-      console.warn('Jeton Auth0 indisponible :', error.message)
+      console.warn('Jeton Keycloak indisponible :', error.message)
     }
     return { token, userId: user?.sub }
   }, [])
 
   // Refuse l'action si l'utilisateur n'est pas connecté, et l'envoie vers la connexion.
-  // pendingItem : item choisi avant la connexion, ajouté au panier au retour d'Auth0.
+  // pendingItem : item choisi avant la connexion, ajouté au panier au retour de Keycloak.
   const requireLogin = useCallback(
     (message, pendingItem) => {
       const { configured, isAuthenticated, login } = authRef.current
       if (isAuthenticated) return false
       if (!configured) {
-        showToast('Connexion indisponible : Auth0 n’est pas configuré.')
+        showToast('Connexion indisponible : Keycloak n’est pas configuré.')
         return true
       }
       if (pendingItem) savePendingItem(pendingItem)

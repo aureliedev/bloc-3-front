@@ -1,18 +1,39 @@
 # Collector.shop — Front
 
-Interface React (Vite) de Collector.shop : vitrine d'objets de collection avec catalogue, recherche, filtres par catégorie, fiche produit, panier et authentification Auth0.
+Interface React (Vite) de Collector.shop : vitrine d'objets de collection avec catalogue, recherche, filtres par catégorie, fiche produit, panier et authentification Keycloak.
 
 ## Prérequis
 
-- [Node.js](https://nodejs.org/) 20 ou plus récent
-- npm (installé avec Node.js)
+| Outil | Version minimale | Utilité |
+| ----- | ---------------- | ------- |
+| [Node.js](https://nodejs.org/) | 20.19 (branche 20) ou 22.13 (branche 22) ; 24 convient aussi | Lancer et compiler le front |
+| npm | 10 (installé avec Node.js) | Installer les dépendances |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | Docker Compose 2 (commande `docker compose`) | Lancer Keycloak |
+
+> Node.js 21 n'est pas compatible avec Vite 8.
 
 Vérifier les versions :
 
 ```bash
 node -v
 npm -v
+docker compose version
 ```
+
+### Versions minimales des dépendances
+
+Installées automatiquement par `npm install` (voir `package.json`) :
+
+| Dépendance | Version minimale |
+| ---------- | ---------------- |
+| React | 19.3.1 |
+| React Router | 7.18.7 |
+| react-oidc-context | 3.3.1 |
+| oidc-client-ts | 3.5.0 |
+| Vite | 8.4.0 |
+| Oxlint | 1.94.0 |
+
+Keycloak est fixé à la version 26.8.2 dans le `docker-compose.yml` de `bloc-3-back`.
 
 ## Installation
 
@@ -28,36 +49,33 @@ npm install
 cp .env.example .env
 ```
 
-Puis ouvrir `.env` et renseigner les valeurs :
+Les valeurs par défaut conviennent en local :
 
 ```env
 VITE_API_URL=http://localhost:3000
-VITE_AUTH0_DOMAIN=votre-tenant.eu.auth0.com
-VITE_AUTH0_CLIENT_ID=votre-client-id
-VITE_AUTH0_AUDIENCE=
+VITE_KEYCLOAK_URL=http://localhost:8180
+VITE_KEYCLOAK_REALM=collector-shop
+VITE_KEYCLOAK_CLIENT_ID=collector-front
 ```
 
 > Si l'API ne répond pas, le site affiche automatiquement 6 produits de démonstration.
 > Les variables `VITE_` sont visibles dans le navigateur : ne jamais y mettre de secret.
 
-## Configurer Auth0
+## Lancer Keycloak
 
-L'authentification (connexion, inscription, déconnexion) passe par [Auth0](https://auth0.com).
+La connexion, l'inscription et la déconnexion passent par [Keycloak](https://www.keycloak.org), lancé avec Docker depuis le dépôt `bloc-3-back` :
 
-1. Créer un compte gratuit sur https://auth0.com.
-2. Dans le Dashboard : **Applications > Applications > Create Application**, choisir **Single Page Web Applications**.
-3. Dans l'onglet **Settings** de l'application, renseigner :
-   - **Allowed Callback URLs** : `http://localhost:5173`
-   - **Allowed Logout URLs** : `http://localhost:5173`
-   - **Allowed Web Origins** : `http://localhost:5173`
+```bash
+cd ../bloc-3-back
+docker compose up -d keycloak
+```
 
-   Puis cliquer sur **Save Changes**.
-4. Copier **Domain** et **Client ID** dans `.env` (`VITE_AUTH0_DOMAIN` et `VITE_AUTH0_CLIENT_ID`).
-5. *(Optionnel, pour sécuriser l'API plus tard)* : **Applications > APIs > Create API**, puis copier l'**Identifier** dans `VITE_AUTH0_AUDIENCE`.
-6. Relancer `npm run dev`.
+Le premier démarrage télécharge l'image, puis Keycloak met environ 30 secondes à répondre sur http://localhost:8180. Le realm `collector-shop` et le client `collector-front` sont créés automatiquement : il n'y a rien à configurer à la main.
 
-> Sans configuration Auth0, le site fonctionne en mode déconnecté : catalogue et panier restent utilisables, mais la connexion et la commande sont désactivées.
-> En production, ajouter aussi l'URL du site déployé dans les trois champs de l'étape 3.
+Pour créer un compte, utiliser le bouton « Créer un compte » du site. La console d'administration et la remise à zéro sont décrites dans le README de `bloc-3-back`.
+
+> Le site doit tourner sur `http://localhost:5173`, seule adresse autorisée dans Keycloak. Pour une autre adresse, l'ajouter au client `collector-front` (*Valid redirect URIs*, *Valid post logout redirect URIs* et *Web origins*).
+> Si Keycloak est arrêté, le catalogue reste consultable, mais la connexion et le panier sont indisponibles.
 
 ## Lancer le projet en développement
 
@@ -93,13 +111,13 @@ git push
 | `/catalogue`   | Tous les items                             |
 | `/produit/:id` | Détail d'un item                           |
 | `/panier`      | Panier et commande simulée (membres connectés) |
-| `/connexion`   | Connexion et création de compte via Auth0  |
+| `/connexion`   | Connexion et création de compte via Keycloak  |
 | `/profil`      | Profil de l'utilisateur connecté (page protégée) |
 | `/concept`     | Présentation du concept                    |
 
 ## Rôles
 
-| Action                                   | Visiteur (non connecté) | Membre (connecté via Auth0) |
+| Action                                   | Visiteur (non connecté) | Membre (connecté via Keycloak) |
 | ---------------------------------------- | :---------------------: | :-------------------------: |
 | Voir les items et le détail d'un item    | ✅                      | ✅                          |
 | Voir son panier                          | ❌                      | ✅                          |
@@ -121,7 +139,7 @@ Format d'un item : `{ id, name, category, label, price, icon, description }`.
 | `DELETE` | `/api/cart/:id`     | Connecté  | Retire une ligne du panier             |
 | `DELETE` | `/api/cart`         | Connecté  | Vide le panier                         |
 
-Les routes du panier reçoivent le jeton Auth0 dans l'en-tête `Authorization: Bearer <token>` : le back doit le vérifier (avec `VITE_AUTH0_AUDIENCE` renseigné) et répondre `401` sans jeton valide.
+Les routes du panier reçoivent le jeton Keycloak dans l'en-tête `Authorization: Bearer <token>` : le back doit le vérifier (signature, émetteur `http://localhost:8180/realms/collector-shop` et audience `collector-api`) et répondre `401` sans jeton valide.
 
 > Tant que l'API ne répond pas, le front reste testable : les items de démonstration sont affichés et le panier des membres connectés est simulé dans le navigateur.
 
@@ -130,7 +148,7 @@ Les routes du panier reçoivent le jeton Auth0 dans l'en-tête `Authorization: B
 ```
 src/
 ├── api/          Appels à l'API
-├── auth/         Configuration Auth0 et route protégée
+├── auth/         Configuration Keycloak et route protégée
 ├── components/   Composants réutilisables (en-tête, carte produit, panier...)
 ├── context/      État global du panier
 ├── data/         Produits de démonstration et catégories

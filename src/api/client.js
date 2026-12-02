@@ -15,7 +15,7 @@ export class ApiUnavailableError extends Error {}
  * Appel générique à l'API.
  * @param {string} path   ex. '/api/items'
  * @param {object} options { method, body, token }
- *   token : jeton Auth0, envoyé dans l'en-tête Authorization pour les routes protégées.
+ *   token : jeton Keycloak, envoyé dans l'en-tête Authorization pour les routes protégées.
  */
 export async function apiFetch(path, { method = 'GET', body, token } = {}) {
   let response

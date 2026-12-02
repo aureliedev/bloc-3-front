@@ -2,18 +2,18 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
-import Auth0ProviderWithNavigate from './auth/Auth0ProviderWithNavigate.jsx'
+import AuthProviderWithNavigate from './auth/AuthProviderWithNavigate.jsx'
 import { CartProvider } from './context/CartContext.jsx'
 import './index.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
-      <Auth0ProviderWithNavigate>
+      <AuthProviderWithNavigate>
         <CartProvider>
           <App />
         </CartProvider>
-      </Auth0ProviderWithNavigate>
+      </AuthProviderWithNavigate>
     </BrowserRouter>
   </StrictMode>,
 )

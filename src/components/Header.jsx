@@ -23,7 +23,7 @@ export default function Header() {
         {isAuthenticated ? (
           <NavLink to="/profil" className="nav-user">
             {user?.picture && <img src={user.picture} alt="" referrerPolicy="no-referrer" />}
-            {user?.given_name || user?.nickname || 'Mon compte'}
+            {user?.given_name || user?.preferred_username || 'Mon compte'}
           </NavLink>
         ) : (
           <NavLink to="/connexion">Connexion</NavLink>

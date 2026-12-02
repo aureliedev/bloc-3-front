@@ -1,14 +1,18 @@
-import { useAuth0 } from '@auth0/auth0-react'
+import { useContext } from 'react'
+import { AuthContext } from 'react-oidc-context'
 import { isAuthConfigured } from '../auth/config.js'
 
 const notConfigured = () => {
-  console.warn('Auth0 non configuré : renseignez VITE_AUTH0_DOMAIN et VITE_AUTH0_CLIENT_ID dans .env')
+  console.warn('Keycloak non configuré : renseignez les variables VITE_KEYCLOAK_... dans .env')
   return Promise.resolve()
 }
 
-// Accès à l'authentification. Si Auth0 n'est pas configuré, le site reste utilisable en mode déconnecté.
+// Un renouvellement de session refusé n'est pas une erreur à afficher : l'utilisateur est juste déconnecté.
+const SILENT_SOURCES = ['signinSilent', 'renewSilent']
+
+// Accès à l'authentification. Si Keycloak n'est pas configuré, le site reste utilisable en mode déconnecté.
 export function useAuth() {
-  const auth0 = useAuth0()
+  const oidc = useContext(AuthContext)
 
   if (!isAuthConfigured) {
     return {
@@ -23,18 +27,25 @@ export function useAuth() {
     }
   }
 
+  const expired = Boolean(oidc.user?.expired)
+
   return {
     configured: true,
-    isAuthenticated: auth0.isAuthenticated,
-    isLoading: auth0.isLoading,
-    user: auth0.user,
-    error: auth0.error,
+    isAuthenticated: Boolean(oidc.user) && !expired,
+    // Jeton expiré : en cours de renouvellement (voir auth/SessionKeeper.jsx).
+    isLoading: oidc.isLoading || expired,
+    // Informations de l'utilisateur : sub, name, given_name, email...
+    user: oidc.user?.profile,
+    error: SILENT_SOURCES.includes(oidc.error?.source) ? undefined : oidc.error,
     // returnTo : page où revenir après la connexion.
-    login: (returnTo = '/panier') => auth0.loginWithRedirect({ appState: { returnTo } }),
-    signup: (returnTo = '/panier') =>
-      auth0.loginWithRedirect({ appState: { returnTo }, authorizationParams: { screen_hint: 'signup' } }),
-    logout: () => auth0.logout({ logoutParams: { returnTo: window.location.origin } }),
+    login: (returnTo = '/panier') => oidc.signinRedirect({ state: { returnTo } }),
+    // prompt=create : ouvre directement le formulaire d'inscription de Keycloak.
+    signup: (returnTo = '/panier') => oidc.signinRedirect({ state: { returnTo }, prompt: 'create' }),
+    logout: () => oidc.signoutRedirect(),
     // Jeton d'accès à envoyer à l'API (en-tête Authorization: Bearer ...).
-    getToken: () => auth0.getAccessTokenSilently(),
+    getToken: async () => {
+      if (oidc.user && !oidc.user.expired) return oidc.user.access_token
+      return (await oidc.signinSilent())?.access_token
+    },
   }
 }
