@@ -86,6 +86,27 @@ npm run dev
 Puis ouvrir http://localhost:5173 dans le navigateur.
 Après une modification du fichier `.env`, arrêter le serveur (`Ctrl + C`) et relancer `npm run dev`.
 
+## Lancer le front avec Docker
+
+Alternative à `npm run dev`, avec la version de production servie par nginx (Node.js n'est pas nécessaire) :
+
+```bash
+docker build -t collector-front .
+docker run -d --name collector-front -p 127.0.0.1:5173:8080 collector-front
+```
+
+Puis ouvrir http://localhost:5173. Garder le port 5173, seul autorisé dans Keycloak, et arrêter `npm run dev` avant.
+
+```bash
+docker rm -f collector-front    # arrêter et supprimer le conteneur
+```
+
+L'image n'utilise pas le fichier `.env` : les valeurs par défaut sont dans le `Dockerfile`. Pour en changer une, reconstruire l'image :
+
+```bash
+docker build --build-arg VITE_API_URL=https://api.exemple.fr -t collector-front .
+```
+
 ## Autres commandes
 
 | Commande          | Rôle                                                   |
