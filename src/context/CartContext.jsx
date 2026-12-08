@@ -26,10 +26,11 @@ function takePendingItem() {
 }
 
 /*
- * Panier partagé par toutes les pages.
+ * Panier partagé par toutes les pages, enregistré par l'API.
  * Rôles :
  *   - visiteur (non connecté) : peut voir les items, mais pas utiliser le panier ;
  *   - membre (connecté via Keycloak) : peut lire, ajouter et retirer des items du panier.
+ * Les boutons du panier ne sont affichés qu'aux membres : seul l'ajout (bouton « + ») gère le cas du visiteur.
  */
 export function CartProvider({ children }) {
   const auth = useAuth()
@@ -65,42 +66,21 @@ export function CartProvider({ children }) {
     if (authError) showToast(`Connexion impossible : ${authError}`)
   }, [authError, showToast])
 
-  // Identité envoyée à l'API : jeton Keycloak + identifiant utilisateur.
-  const getSession = useCallback(async () => {
-    const { getToken, user } = authRef.current
-    let token
+  // Jeton Keycloak à envoyer à l'API. Sans jeton, l'API répondra 401 et le message s'affichera.
+  const getToken = useCallback(async () => {
     try {
-      token = await getToken()
+      return await authRef.current.getToken()
     } catch (error) {
       console.warn('Jeton Keycloak indisponible :', error.message)
     }
-    return { token, userId: user?.sub }
   }, [])
-
-  // Refuse l'action si l'utilisateur n'est pas connecté, et l'envoie vers la connexion.
-  // pendingItem : item choisi avant la connexion, ajouté au panier au retour de Keycloak.
-  const requireLogin = useCallback(
-    (message, pendingItem) => {
-      const { configured, isAuthenticated, login } = authRef.current
-      if (isAuthenticated) return false
-      if (!configured) {
-        showToast('Connexion indisponible : Keycloak n’est pas configuré.')
-        return true
-      }
-      if (pendingItem) savePendingItem(pendingItem)
-      showToast(message)
-      login('/panier')
-      return true
-    },
-    [showToast],
-  )
 
   // GET : charge le panier de l'utilisateur à la connexion.
   useEffect(() => {
     if (!canEditCart || !userId) return
     let cancelled = false
-    getSession()
-      .then((session) => fetchCart(session))
+    getToken()
+      .then(fetchCart)
       .then((data) => !cancelled && setCart({ userId, lines: data }))
       .catch((error) => {
         if (cancelled) return
@@ -110,26 +90,32 @@ export function CartProvider({ children }) {
     return () => {
       cancelled = true
     }
-  }, [canEditCart, userId, getSession, showToast])
+  }, [canEditCart, userId, getToken, showToast])
 
   // Bloque le défilement de la page quand le panneau panier est ouvert.
   useEffect(() => {
     document.body.style.overflow = drawerOpen ? 'hidden' : ''
   }, [drawerOpen])
 
-  // CREATE : ajoute un item au panier.
+  // POST : ajoute un item. Un visiteur est envoyé vers la connexion, et l'item est ajouté à son retour.
   const addItem = useCallback(
     async (item) => {
-      if (requireLogin('Connectez-vous pour ajouter des items au panier.', item)) return
+      const { configured, isAuthenticated, login } = authRef.current
+      if (!isAuthenticated) {
+        if (!configured) return showToast('Connexion indisponible : Keycloak n’est pas configuré.')
+        savePendingItem(item)
+        showToast('Connectez-vous pour ajouter des items au panier.')
+        return login('/panier')
+      }
       try {
-        const line = await addCartLine(await getSession(), item)
+        const line = await addCartLine(await getToken(), item.id)
         setLines((current) => [...current, line])
         showToast(`${item.name} a rejoint votre sélection.`)
       } catch (error) {
         showToast(`Ajout impossible : ${error.message}`)
       }
     },
-    [requireLogin, getSession, showToast, setLines],
+    [getToken, showToast, setLines],
   )
 
   // Au retour de la connexion, une fois le panier chargé : ajoute l'item choisi avant la connexion.
@@ -142,64 +128,53 @@ export function CartProvider({ children }) {
   }, [canEditCart, loading, addItem])
 
   // DELETE : retire une ligne du panier.
-  const removeLine = useCallback(
-    async (lineId) => {
-      if (requireLogin('Connectez-vous pour modifier le panier.')) return
-      try {
-        await deleteCartLine(await getSession(), lineId)
-        setLines((current) => current.filter((line) => line.id !== lineId))
-      } catch (error) {
-        showToast(`Suppression impossible : ${error.message}`)
-      }
-    },
-    [requireLogin, getSession, showToast, setLines],
-  )
-
-  // DELETE : vide tout le panier.
-  const clearCart = useCallback(async () => {
-    if (requireLogin('Connectez-vous pour modifier le panier.')) return
+  async function removeLine(lineId) {
     try {
-      await deleteCart(await getSession())
-      setLines(() => [])
+      await deleteCartLine(await getToken(), lineId)
+      setLines((current) => current.filter((line) => line.id !== lineId))
     } catch (error) {
-      showToast(`Impossible de vider le panier : ${error.message}`)
+      showToast(`Suppression impossible : ${error.message}`)
     }
-  }, [requireLogin, getSession, showToast, setLines])
+  }
+
+  // DELETE : vide tout le panier. Renvoie true si l'API a accepté.
+  async function clearCart(errorLabel = 'Impossible de vider le panier') {
+    try {
+      await deleteCart(await getToken())
+      setLines(() => [])
+      return true
+    } catch (error) {
+      showToast(`${errorLabel} : ${error.message}`)
+      return false
+    }
+  }
 
   // Commande simulée (aucun paiement réel) : vide le panier.
-  const checkout = useCallback(async () => {
-    if (requireLogin('Connectez-vous pour passer commande.')) return
+  async function checkout() {
     if (!lines.length) return showToast('Votre panier est encore vide.')
-    try {
-      await deleteCart(await getSession())
-      setLines(() => [])
-      const name = authRef.current.user?.given_name || authRef.current.user?.name
-      showToast(`Commande simulée${name ? `, merci ${name}` : ''} !`)
-    } catch (error) {
-      showToast(`Commande impossible : ${error.message}`)
-    }
-  }, [requireLogin, getSession, showToast, setLines, lines.length])
+    if (!(await clearCart('Commande impossible'))) return
+    const name = auth.user?.given_name || auth.user?.name
+    showToast(`Commande simulée${name ? `, merci ${name}` : ''} !`)
+  }
 
   const openDrawer = useCallback(() => setDrawerOpen(true), [])
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
-  const total = lines.reduce((sum, line) => sum + Number(line.item.price), 0)
 
   const value = {
     lines,
     count: lines.length,
-    total,
+    total: lines.reduce((sum, line) => sum + line.item.price, 0),
     loading,
     canEditCart,
     addItem,
     removeLine,
-    clearCart,
+    clearCart: () => clearCart(),
     checkout,
-    login: () => authRef.current.login(window.location.pathname),
+    login: () => auth.login(window.location.pathname),
     drawerOpen,
     openDrawer,
     closeDrawer,
     toast,
-    showToast,
   }
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>

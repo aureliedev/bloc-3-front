@@ -1,37 +1,35 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getItem, getItems } from '../api/items.js'
 
-// Liste des items du magasin (GET /api/items).
-export function useItems() {
-  const [state, setState] = useState({ items: [], loading: true, fromApi: false })
+// Lance la requête `load` et suit son état. Une nouvelle fonction `load` relance la requête.
+function useRequest(load) {
+  const [state, setState] = useState({ load: null, data: undefined, error: null })
 
   useEffect(() => {
     let cancelled = false
-    getItems().then((result) => {
-      if (!cancelled) setState({ ...result, loading: false })
-    })
+    load().then(
+      (data) => !cancelled && setState({ load, data, error: null }),
+      (error) => !cancelled && setState({ load, data: undefined, error }),
+    )
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [load])
 
-  return state
+  // Tant que la réponse ne correspond pas à la requête en cours, on n'affiche pas l'ancienne.
+  if (state.load !== load) return { data: undefined, error: null, loading: true }
+  return { data: state.data, error: state.error, loading: false }
+}
+
+// Liste des items du magasin (GET /api/items).
+export function useItems() {
+  const { data, error, loading } = useRequest(getItems)
+  return { items: data ?? [], error, loading }
 }
 
 // Détail d'un item (GET /api/items/:id).
 export function useItem(id) {
-  const [state, setState] = useState({ id, item: null, loading: true })
-
-  useEffect(() => {
-    let cancelled = false
-    getItem(id).then((result) => {
-      if (!cancelled) setState({ id, item: result.item, loading: false })
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [id])
-
-  // Pendant le changement d'item, on n'affiche pas l'ancien.
-  return state.id === id ? state : { item: null, loading: true }
+  const load = useCallback(() => getItem(id), [id])
+  const { data, error, loading } = useRequest(load)
+  return { item: data ?? null, error, loading }
 }

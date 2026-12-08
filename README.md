@@ -58,7 +58,7 @@ VITE_KEYCLOAK_REALM=collector-shop
 VITE_KEYCLOAK_CLIENT_ID=collector-front
 ```
 
-> Si l'API ne répond pas, le site affiche automatiquement 6 produits de démonstration.
+> Si l'API ne répond pas, le catalogue affiche « Catalogue indisponible » et le panier un message d'erreur.
 > Les variables `VITE_` sont visibles dans le navigateur : ne jamais y mettre de secret.
 
 ## Lancer Keycloak
@@ -162,8 +162,6 @@ Format d'un item : `{ id, name, category, label, price, icon, description }`.
 
 Les routes du panier reçoivent le jeton Keycloak dans l'en-tête `Authorization: Bearer <token>` : le back doit le vérifier (signature, émetteur `http://localhost:8180/realms/collector-shop` et audience `collector-api`) et répondre `401` sans jeton valide.
 
-> Tant que l'API ne répond pas, le front reste testable : les items de démonstration sont affichés et le panier des membres connectés est simulé dans le navigateur.
-
 ## Structure du code
 
 ```
@@ -172,7 +170,7 @@ src/
 ├── auth/         Configuration Keycloak et route protégée
 ├── components/   Composants réutilisables (en-tête, carte produit, panier...)
 ├── context/      État global du panier
-├── data/         Produits de démonstration et catégories
+├── data/         Catégories des filtres
 ├── hooks/        Hooks React (useItems, useCart, useAuth)
 ├── pages/        Une page par fichier
 ├── utils/        Fonctions utilitaires (format des prix)

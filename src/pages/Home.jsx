@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ProductCard from '../components/ProductCard.jsx'
-import { categories } from '../data/products.js'
+import { categories } from '../data/categories.js'
 import { useItems } from '../hooks/useItems.js'
 
 export default function Home() {
-  const { items: products, loading } = useItems()
+  const { items: products, error, loading } = useItems()
   const [category, setCategory] = useState('all')
   const [search, setSearch] = useState('')
 
@@ -93,7 +93,8 @@ export default function Home() {
           ))}
         </div>
         {loading && <p className="empty-state">Chargement des items…</p>}
-        {!loading && visible.length === 0 && (
+        {error && <p className="empty-state">Catalogue indisponible pour le moment : {error.message}.</p>}
+        {!loading && !error && visible.length === 0 && (
           <p className="empty-state">Aucune trouvaille ne correspond à votre recherche.</p>
         )}
       </section>
@@ -106,8 +107,8 @@ export default function Home() {
           <em>Grande curiosité.</em>
         </h2>
         <p>
-          Collector.shop met en avant des objets qui méritent une seconde histoire. Le panier reste dans votre
-          navigateur, et la commande est simulée.
+          Collector.shop met en avant des objets qui méritent une seconde histoire. Le panier est enregistré dans
+          votre compte, et la commande est simulée.
         </p>
         <Link className="secondary-link" to="/concept">
           En savoir plus →
