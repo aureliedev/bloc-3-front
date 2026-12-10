@@ -6,14 +6,15 @@ import { formatPrice } from '../utils/format.js'
 // Détail d'un item : GET /api/items/:id
 export default function Product() {
   const { id } = useParams()
-  const { item, loading } = useItem(id)
+  const { item, error, loading } = useItem(id)
   const { addItem, canEditCart } = useCart()
 
   if (!item) {
     return (
       <section className="page-main narrow">
         <p className="eyebrow">Détail</p>
-        <h1>{loading ? 'Chargement…' : 'Item introuvable'}</h1>
+        <h1>{loading ? 'Chargement…' : error ? 'Item indisponible' : 'Item introuvable'}</h1>
+        {error && <p className="muted">{error.message}</p>}
         {!loading && (
           <Link className="primary-button" to="/catalogue">
             Retour au catalogue

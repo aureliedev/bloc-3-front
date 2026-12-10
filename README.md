@@ -58,7 +58,7 @@ VITE_KEYCLOAK_REALM=collector-shop
 VITE_KEYCLOAK_CLIENT_ID=collector-front
 ```
 
-> Si l'API ne répond pas, le site affiche automatiquement 6 produits de démonstration.
+> Si l'API ne répond pas, le catalogue affiche « Catalogue indisponible » et le panier un message d'erreur.
 > Les variables `VITE_` sont visibles dans le navigateur : ne jamais y mettre de secret.
 
 ## Lancer Keycloak
@@ -85,6 +85,27 @@ npm run dev
 
 Puis ouvrir http://localhost:5173 dans le navigateur.
 Après une modification du fichier `.env`, arrêter le serveur (`Ctrl + C`) et relancer `npm run dev`.
+
+## Lancer le front avec Docker
+
+Alternative à `npm run dev`, avec la version de production servie par nginx (Node.js n'est pas nécessaire) :
+
+```bash
+docker build -t collector-front .
+docker run -d --name collector-front -p 127.0.0.1:5173:8080 collector-front
+```
+
+Puis ouvrir http://localhost:5173. Garder le port 5173, seul autorisé dans Keycloak, et arrêter `npm run dev` avant.
+
+```bash
+docker rm -f collector-front    # arrêter et supprimer le conteneur
+```
+
+L'image n'utilise pas le fichier `.env` : les valeurs par défaut sont dans le `Dockerfile`. Pour en changer une, reconstruire l'image :
+
+```bash
+docker build --build-arg VITE_API_URL=https://api.exemple.fr -t collector-front .
+```
 
 ## Autres commandes
 
@@ -141,8 +162,6 @@ Format d'un item : `{ id, name, category, label, price, icon, description }`.
 
 Les routes du panier reçoivent le jeton Keycloak dans l'en-tête `Authorization: Bearer <token>` : le back doit le vérifier (signature, émetteur `http://localhost:8180/realms/collector-shop` et audience `collector-api`) et répondre `401` sans jeton valide.
 
-> Tant que l'API ne répond pas, le front reste testable : les items de démonstration sont affichés et le panier des membres connectés est simulé dans le navigateur.
-
 ## Structure du code
 
 ```
@@ -151,7 +170,7 @@ src/
 ├── auth/         Configuration Keycloak et route protégée
 ├── components/   Composants réutilisables (en-tête, carte produit, panier...)
 ├── context/      État global du panier
-├── data/         Produits de démonstration et catégories
+├── data/         Catégories des filtres
 ├── hooks/        Hooks React (useItems, useCart, useAuth)
 ├── pages/        Une page par fichier
 ├── utils/        Fonctions utilitaires (format des prix)

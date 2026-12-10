@@ -8,9 +8,6 @@ export class ApiError extends Error {
   }
 }
 
-// L'API ne répond pas du tout (serveur arrêté, mauvaise URL...).
-export class ApiUnavailableError extends Error {}
-
 /**
  * Appel générique à l'API.
  * @param {string} path   ex. '/api/items'
@@ -30,7 +27,9 @@ export async function apiFetch(path, { method = 'GET', body, token } = {}) {
       signal: AbortSignal.timeout(4000),
     })
   } catch (error) {
-    throw new ApiUnavailableError(`API injoignable (${error.message})`)
+    // L'API ne répond pas du tout (serveur arrêté, mauvaise URL...).
+    // Le navigateur affiche déjà le détail technique dans la console.
+    throw new Error('API injoignable', { cause: error })
   }
 
   if (!response.ok) {
