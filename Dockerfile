@@ -1,5 +1,5 @@
 # Étape 1 : compilation du site avec Node.js
-FROM node:22-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -16,7 +16,12 @@ ARG VITE_KEYCLOAK_CLIENT_ID=collector-front
 RUN npm run build
 
 # Étape 2 : seuls les fichiers compilés sont gardés, servis par nginx (sans droits root)
-FROM nginxinc/nginx-unprivileged:stable-alpine
+# Variante « slim » (moins de paquets, donc moins de failles), puis mise à jour des paquets Alpine
+# pour récupérer les correctifs de sécurité publiés depuis la création de l'image.
+FROM nginxinc/nginx-unprivileged:mainline-alpine-slim
+USER root
+RUN apk upgrade --no-cache
+USER nginx
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
