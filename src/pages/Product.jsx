@@ -1,13 +1,20 @@
-import { Link, useParams } from 'react-router-dom'
-import { useCart } from '../hooks/useCart.js'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { deleteItem } from '../api/items.js'
+import { useAuth } from '../hooks/useAuth.js'
 import { useItem } from '../hooks/useItems.js'
+import { useToast } from '../hooks/useToast.js'
+import { describeItemError } from '../utils/apiErrors.js'
 import { formatPrice } from '../utils/format.js'
 
-// Détail d'un item : GET /api/items/:id
+// Détail d'un item : GET /api/items/:id. Un vendeur peut aussi le modifier ou le supprimer.
 export default function Product() {
   const { id } = useParams()
   const { item, error, loading } = useItem(id)
-  const { addItem, canEditCart } = useCart()
+  const { isSeller, getToken } = useAuth()
+  const { showToast } = useToast()
+  const navigate = useNavigate()
+  const [deleting, setDeleting] = useState(false)
 
   if (!item) {
     return (
@@ -24,6 +31,19 @@ export default function Product() {
     )
   }
 
+  async function handleDelete() {
+    if (!window.confirm(`Supprimer définitivement « ${item.name} » du catalogue ?`)) return
+    setDeleting(true)
+    try {
+      await deleteItem(await getToken(), item.id)
+      showToast(`${item.name} a été supprimé.`)
+      navigate('/catalogue')
+    } catch (deleteError) {
+      setDeleting(false)
+      showToast(describeItemError(deleteError, 'Suppression'))
+    }
+  }
+
   return (
     <section className="detail-page page-main">
       <div className="detail-visual">
@@ -37,9 +57,16 @@ export default function Product() {
         <p className="detail-description">{item.description}</p>
         <strong className="detail-price">{formatPrice(item.price)}</strong>
         <div className="detail-actions">
-          <button className="primary-button" type="button" onClick={() => addItem(item)}>
-            {canEditCart ? 'Ajouter au panier' : 'Se connecter pour ajouter au panier'}
-          </button>
+          {isSeller && (
+            <>
+              <Link className="primary-button" to={`/vendeur/items/${item.id}/modifier`}>
+                Modifier l'item
+              </Link>
+              <button className="ghost-button" type="button" onClick={handleDelete} disabled={deleting}>
+                {deleting ? 'Suppression…' : 'Supprimer'}
+              </button>
+            </>
+          )}
           <Link className="secondary-link" to="/catalogue">
             ← Retour au catalogue
           </Link>

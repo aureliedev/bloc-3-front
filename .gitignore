@@ -30,3 +30,8 @@ dist-ssr
 
 # SonarScanner
 .scannerwork
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/

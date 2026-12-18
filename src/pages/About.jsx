@@ -12,7 +12,7 @@ export default function About() {
       <p>
         Collector.shop met en avant des objets qui méritent une seconde histoire. Le site propose une navigation
         multi-pages, un catalogue chargé depuis l'API, une recherche, des filtres par
-        catégorie et un panier enregistré dans votre compte.
+        catégorie et un espace vendeur pour ajouter, modifier ou retirer des items.
       </p>
       <Link className="primary-button" to="/catalogue">
         Voir le catalogue

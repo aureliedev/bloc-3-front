@@ -107,8 +107,8 @@ export default function Home() {
           <em>Grande curiosité.</em>
         </h2>
         <p>
-          Collector.shop met en avant des objets qui méritent une seconde histoire. Le panier est enregistré dans
-          votre compte, et la commande est simulée.
+          Collector.shop met en avant des objets qui méritent une seconde histoire. Les vendeurs
+          ajoutent et mettent à jour leurs pièces directement depuis le site.
         </p>
         <Link className="secondary-link" to="/concept">
           En savoir plus →

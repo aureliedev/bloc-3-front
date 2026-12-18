@@ -1,6 +1,6 @@
 # Collector.shop — Front
 
-Interface React (Vite) de Collector.shop : vitrine d'objets de collection avec catalogue, recherche, filtres par catégorie, fiche produit, panier et authentification Keycloak.
+Interface React (Vite) de Collector.shop : vitrine d'objets de collection avec catalogue, recherche, filtres par catégorie, fiche produit, espace vendeur (création, modification et suppression d'items) et authentification Keycloak.
 
 ## Prérequis
 
@@ -58,7 +58,7 @@ VITE_KEYCLOAK_REALM=collector-shop
 VITE_KEYCLOAK_CLIENT_ID=collector-front
 ```
 
-> Si l'API ne répond pas, le catalogue affiche « Catalogue indisponible » et le panier un message d'erreur.
+> Si l'API ne répond pas, le catalogue affiche « Catalogue indisponible » et les actions vendeur un message d'erreur.
 > Les variables `VITE_` sont visibles dans le navigateur : ne jamais y mettre de secret.
 
 ## Lancer Keycloak
@@ -72,10 +72,10 @@ docker compose up -d keycloak
 
 Le premier démarrage télécharge l'image, puis Keycloak met environ 30 secondes à répondre sur http://localhost:8180. Le realm `collector-shop` et le client `collector-front` sont créés automatiquement : il n'y a rien à configurer à la main.
 
-Pour créer un compte, utiliser le bouton « Créer un compte » du site. La console d'administration et la remise à zéro sont décrites dans le README de `bloc-3-back`.
+Pour créer un compte, utiliser le bouton « Créer un compte » du site : il reçoit le rôle par défaut `acheteur`. Pour tester l'espace vendeur, se connecter avec le compte de démonstration `vendeur` (mot de passe `KEYCLOAK_SELLER_PASSWORD` du `.env` du back). La console d'administration et la remise à zéro sont décrites dans le README de `bloc-3-back`.
 
 > Le site doit tourner sur `http://localhost:5173`, seule adresse autorisée dans Keycloak. Pour une autre adresse, l'ajouter au client `collector-front` (_Valid redirect URIs_, _Valid post logout redirect URIs_ et _Web origins_).
-> Si Keycloak est arrêté, le catalogue reste consultable, mais la connexion et le panier sont indisponibles.
+> Si Keycloak est arrêté, le catalogue reste consultable, mais la connexion et l'espace vendeur sont indisponibles.
 
 ## Lancer le projet en développement
 
@@ -116,13 +116,31 @@ docker build --build-arg VITE_API_URL=https://api.exemple.fr -t collector-front 
 | `npm run preview` | Affiche localement la version de production (`dist`)     |
 | `npm run lint`    | Vérifie le code avec Oxlint                              |
 | `npm run sonar`   | Analyse le code avec SonarQube Cloud (utilisé par la CI) |
+| `npm run test:e2e` | Lance les tests E2E Playwright (voir « Tests E2E »)     |
+
+## Tests E2E
+
+Les tests [Playwright](https://playwright.dev) du dossier `e2e/` couvrent la gestion des items par un vendeur :
+
+- un vendeur modifie le prix d'un item (le `PUT` envoie l'item complet) et voit la nouvelle valeur ;
+- un vendeur crée un item puis le supprime ;
+- une saisie invalide (prix vide, négatif, plus de deux décimales ou texte, nom vide, icône trop longue) est refusée champ par champ sans appel à l'API, et un refus `403` de l'API est affiché clairement ;
+- un acheteur ne voit pas les actions et obtient « Accès réservé aux vendeurs » en ouvrant directement les pages ; un visiteur est envoyé vers la connexion.
+
+```bash
+npx playwright install chromium   # une seule fois : télécharge le navigateur
+npm run test:e2e
+```
+
+Les tests lancent leur propre serveur Vite sur le port 4174 et n'ont besoin ni du back ni de Keycloak : la connexion Keycloak et l'API sont simulées dans le navigateur (`e2e/mocks.js`), avec les mêmes règles de validation et de rôle que le back.
 
 ## CI - Intégration continue (GitHub Actions)
 
 Le workflow `.github/workflows/ci.yml` se lance à chaque `push` et `pull request` :
 
 1. **Validate frontend** : `npm ci`, lint (Oxlint), build Vite et construction de l'image Docker.
-2. **SonarQube analysis** : analyse du code avec SonarQube Cloud, lancée seulement si la validation réussit.
+2. **End-to-end tests** : tests Playwright (voir « Tests E2E »). En cas d'échec, le rapport est disponible dans les artefacts du workflow.
+3. **SonarQube analysis** : analyse du code avec SonarQube Cloud, lancée seulement si les deux jobs précédents réussissent.
 
 L'analyse SonarQube nécessite, dans _Settings → Secrets and variables → Actions_ du dépôt GitHub :
 
@@ -143,54 +161,58 @@ git push
 
 ## Pages
 
-| Adresse        | Page                                             |
-| -------------- | ------------------------------------------------ |
-| `/`            | Accueil : recherche et filtres par catégorie     |
-| `/catalogue`   | Tous les items                                   |
-| `/produit/:id` | Détail d'un item                                 |
-| `/panier`      | Panier et commande simulée (membres connectés)   |
-| `/connexion`   | Connexion et création de compte via Keycloak     |
-| `/profil`      | Profil de l'utilisateur connecté (page protégée) |
-| `/concept`     | Présentation du concept                          |
+| Adresse                      | Page                                                  |
+| ---------------------------- | ----------------------------------------------------- |
+| `/`                          | Accueil : recherche et filtres par catégorie          |
+| `/catalogue`                 | Tous les items (bouton « Ajouter un item » si vendeur) |
+| `/produit/:id`               | Détail d'un item (modifier / supprimer si vendeur)    |
+| `/connexion`                 | Connexion et création de compte via Keycloak          |
+| `/profil`                    | Profil de l'utilisateur connecté (page protégée)      |
+| `/vendeur/items/nouveau`     | Création d'un item (rôle `vendeur`)                   |
+| `/vendeur/items/:id/modifier` | Modification d'un item, prix compris (rôle `vendeur`) |
+| `/concept`                   | Présentation du concept                               |
 
 ## Rôles
 
-| Action                                |    Visiteur (non connecté)     | Membre (connecté via Keycloak) |
-| ------------------------------------- | :----------------------------: | :----------------------------: |
-| Voir les items et le détail d'un item |               ✅               |               ✅               |
-| Voir son panier                       |               ❌               |               ✅               |
-| Ajouter / retirer un item du panier   | ❌ (renvoie vers la connexion) |               ✅               |
-| Simuler une commande                  |               ❌               |               ✅               |
-| Voir son profil                       |               ❌               |               ✅               |
+| Action                                | Visiteur (non connecté) | Acheteur (rôle par défaut) | Vendeur (rôle `vendeur`) |
+| ------------------------------------- | :---------------------: | :------------------------: | :----------------------: |
+| Voir les items et le détail d'un item |           ✅            |             ✅             |            ✅            |
+| Voir son profil                       |           ❌            |             ✅             |            ✅            |
+| Créer un item                         |           ❌            |             ❌             |            ✅            |
+| Modifier un item (dont son prix)      |           ❌            |             ❌             |            ✅            |
+| Supprimer un item                     |           ❌            |             ❌             |            ✅            |
+
+Les rôles `acheteur` et `vendeur` sont des rôles du realm Keycloak, lus dans le jeton d'accès (`realm_access.roles`). Le front ne s'en sert que pour l'affichage : les boutons vendeur et les pages `/vendeur/...` sont réservés au rôle `vendeur`. C'est la passerelle API qui refuse réellement l'action (`403`) aux autres comptes. Le compte de démonstration `vendeur` possède ce rôle (voir le README de `bloc-3-back`).
 
 ## API attendue
 
-Le front appelle `VITE_API_URL` + les routes ci-dessous.
+Le front appelle `VITE_API_URL` + les routes ci-dessous (passerelle de `bloc-3-back`).
 Format d'un item : `{ id, name, category, label, price, icon, description }`.
 
-| Méthode  | Route            | Accès    | Rôle                                                      |
-| -------- | ---------------- | -------- | --------------------------------------------------------- |
-| `GET`    | `/api/items`     | Public   | Liste des items du magasin                                |
-| `GET`    | `/api/items/:id` | Public   | Détail d'un item (404 s'il n'existe pas)                  |
-| `GET`    | `/api/cart`      | Connecté | Panier : `[{ id, item }]`                                 |
-| `POST`   | `/api/cart`      | Connecté | Ajoute un item, body `{ itemId }`, renvoie `{ id, item }` |
-| `DELETE` | `/api/cart/:id`  | Connecté | Retire une ligne du panier                                |
-| `DELETE` | `/api/cart`      | Connecté | Vide le panier                                            |
+| Méthode  | Route            | Accès   | Rôle                                                                 |
+| -------- | ---------------- | ------- | -------------------------------------------------------------------- |
+| `GET`    | `/api/items`     | Public  | Liste des items du magasin                                           |
+| `GET`    | `/api/items/:id` | Public  | Détail d'un item (`404` s'il n'existe pas)                           |
+| `POST`   | `/api/items`     | Vendeur | Crée un item à partir de l'item complet en JSON ; renvoie `201` et l'item |
+| `PUT`    | `/api/items/:id` | Vendeur | Remplace tous les champs de l'item (JSON complet) ; renvoie `200` et l'item |
+| `DELETE` | `/api/items/:id` | Vendeur | Supprime l'item ; renvoie `204`                                      |
 
-Les routes du panier reçoivent le jeton Keycloak dans l'en-tête `Authorization: Bearer <token>` : le back doit le vérifier (signature, émetteur `http://localhost:8180/realms/collector-shop` et audience `collector-api`) et répondre `401` sans jeton valide.
+Le corps de `POST` et `PUT` contient tous les champs : `name` (≤ 120 caractères), `category` (≤ 40), `label` (≤ 80), `price` (nombre ≥ 0, deux décimales au plus), `icon` (≤ 8 caractères) et `description`. Un champ manquant ou invalide donne `400` ; le formulaire du front applique les mêmes règles avant l'envoi. Si le prix change, le back publie un événement Kafka `item.price-changed`.
+
+Les routes d'écriture reçoivent le jeton Keycloak dans l'en-tête `Authorization: Bearer <token>` : la passerelle vérifie sa signature, son émetteur (`http://localhost:8180/realms/collector-shop`) et son audience (`collector-api`), puis répond `401` sans jeton valide et `403` sans le rôle `vendeur`.
 
 ## Structure du code
 
 ```
 src/
 ├── api/          Appels à l'API
-├── auth/         Configuration Keycloak et route protégée
-├── components/   Composants réutilisables (en-tête, carte produit, panier...)
-├── context/      État global du panier
+├── auth/         Configuration Keycloak, route protégée et route vendeur
+├── components/   Composants réutilisables (en-tête, carte produit, formulaire d'item...)
+├── context/      Notification partagée (toast)
 ├── data/         Catégories des filtres
-├── hooks/        Hooks React (useItems, useCart, useAuth)
+├── hooks/        Hooks React (useItems, useAuth, useToast)
 ├── pages/        Une page par fichier
-├── utils/        Fonctions utilitaires (format des prix)
+├── utils/        Fonctions utilitaires (format des prix, validation des items, messages d'erreur)
 ├── App.jsx       Routes de l'application
 └── main.jsx      Point d'entrée
 ```

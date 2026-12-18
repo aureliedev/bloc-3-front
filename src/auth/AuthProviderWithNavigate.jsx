@@ -21,7 +21,7 @@ export default function AuthProviderWithNavigate({ children }) {
       // La session survit au rechargement de la page.
       userStore={new WebStorageStateStore({ store: window.localStorage })}
       // Cette navigation retire aussi de l'adresse les paramètres ajoutés par Keycloak (code, state).
-      onSigninCallback={(user) => navigate(user?.state?.returnTo || '/panier', { replace: true })}
+      onSigninCallback={(user) => navigate(user?.state?.returnTo || '/', { replace: true })}
     >
       <SessionKeeper />
       {children}

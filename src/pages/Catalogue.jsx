@@ -1,8 +1,11 @@
+import { Link } from 'react-router-dom'
 import ProductCard from '../components/ProductCard.jsx'
+import { useAuth } from '../hooks/useAuth.js'
 import { useItems } from '../hooks/useItems.js'
 
 export default function Catalogue() {
   const { items: products, error, loading } = useItems()
+  const { isSeller } = useAuth()
 
   return (
     <section className="catalogue-section page-main">
@@ -11,7 +14,13 @@ export default function Catalogue() {
           <p className="eyebrow">Tous les objets</p>
           <h1>Le catalogue</h1>
         </div>
-        <p className="catalogue-note">Des pièces choisies avec curiosité.</p>
+        {isSeller ? (
+          <Link className="primary-button" to="/vendeur/items/nouveau">
+            Ajouter un item
+          </Link>
+        ) : (
+          <p className="catalogue-note">Des pièces choisies avec curiosité.</p>
+        )}
       </div>
       <div className="product-grid">
         {products.map((product, index) => (
