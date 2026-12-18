@@ -35,6 +35,7 @@ export function useAuth() {
       user: undefined,
       roles: [],
       isSeller: false,
+      isAdmin: false,
       login: notConfigured,
       signup: notConfigured,
       logout: notConfigured,
@@ -54,9 +55,11 @@ export function useAuth() {
     // Informations de l'utilisateur : sub, name, given_name, email...
     user: oidc.user?.profile,
     roles,
-    // Rôle « vendeur » : peut créer, modifier (prix compris) et supprimer les items.
-    // Les autres comptes ont le rôle par défaut « acheteur ».
+    // Rôle « vendeur » : crée des items, et modifie ou supprime seulement les siens.
+    // Rôle « admin » : crée, modifie et supprime tous les items. Les autres comptes ont le rôle par défaut « acheteur ».
+    // Les règles d'accès à chaque item sont dans utils/permissions.js.
     isSeller: roles.includes('vendeur'),
+    isAdmin: roles.includes('admin'),
     error: SILENT_SOURCES.includes(oidc.error?.source) ? undefined : oidc.error,
     // returnTo : page où revenir après la connexion (accueil par défaut).
     login: (returnTo = '/') => oidc.signinRedirect({ state: { returnTo } }),

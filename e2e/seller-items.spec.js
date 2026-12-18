@@ -118,9 +118,55 @@ test.describe('Gestion des items par un vendeur', () => {
     await page.getByRole('button', { name: 'Enregistrer' }).click()
 
     await expect(page.getByRole('alert')).toHaveText(
-      'Accès refusé : seul un vendeur peut créer, modifier ou supprimer un item.',
+      "Accès refusé : votre compte n'a pas le rôle nécessaire pour cette action.",
     )
     await expect(page).toHaveURL(/\/vendeur\/items\/1\/modifier$/)
+  })
+})
+
+test.describe('Items d’un autre vendeur', () => {
+  test('un vendeur ne peut ni modifier ni supprimer l’item d’un autre vendeur', async ({ page }) => {
+    await mockKeycloak(page, USERS.vendeur)
+    const { writes } = await mockApi(page)
+    await login(page)
+
+    // Item 2 : appartient à un autre vendeur.
+    await page.goto('/produit/2')
+    await expect(page.getByRole('heading', { name: 'Walkman cassette' })).toBeVisible()
+    await expect(page.getByRole('link', { name: "Modifier l'item" })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Supprimer' })).toHaveCount(0)
+
+    await page.goto('/vendeur/items/2/modifier')
+    await expect(page.getByRole('heading', { name: 'Modification impossible' })).toBeVisible()
+    await expect(field(page, 'Prix (€)')).toHaveCount(0)
+    expect(writes).toEqual([])
+  })
+
+  test('un admin modifie puis supprime l’item d’un vendeur, et peut créer un item', async ({ page }) => {
+    await mockKeycloak(page, USERS.admin)
+    const { writes } = await mockApi(page)
+    await login(page)
+
+    // Item 2 : appartient à un autre vendeur, l'admin peut quand même le modifier.
+    await page.goto('/produit/2')
+    await page.getByRole('link', { name: "Modifier l'item" }).click()
+    await field(page, 'Prix (€)').fill('99,90')
+    await page.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect(page).toHaveURL(/\/produit\/2$/)
+    await expect(page.locator('.detail-price')).toHaveText(price('99,90 €'))
+
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.getByRole('button', { name: 'Supprimer' }).click()
+    await expect(page).toHaveURL(/\/catalogue$/)
+    await expect(page.locator('.toast')).toHaveText('Walkman cassette a été supprimé.')
+    await expect(page.getByRole('heading', { name: 'Walkman cassette' })).toHaveCount(0)
+
+    // Création : le lien de l'en-tête et le formulaire sont accessibles à l'admin.
+    await page.getByRole('navigation').getByRole('link', { name: 'Nouvel item' }).click()
+    await expect(page).toHaveURL(/\/vendeur\/items\/nouveau$/)
+    await expect(page.getByRole('button', { name: "Créer l'item" })).toBeVisible()
+
+    expect(writes.map(({ method, path }) => `${method} ${path}`)).toEqual(['PUT /api/items/2', 'DELETE /api/items/2'])
   })
 })
 

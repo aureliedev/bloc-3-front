@@ -9,10 +9,12 @@ const CORS = {
   'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
 }
 
-// Comptes de démonstration du realm : « acheteur » est le rôle par défaut, « vendeur » gère les items.
+// Comptes de démonstration du realm : « acheteur » est le rôle par défaut, « vendeur » gère ses items,
+// « admin » gère tous les items.
 export const USERS = {
   vendeur: { sub: 'seller-id', preferred_username: 'vendeur', given_name: 'Vera', roles: ['acheteur', 'vendeur'] },
   acheteur: { sub: 'user-id', preferred_username: 'user', given_name: 'Camille', roles: ['acheteur'] },
+  admin: { sub: 'admin-id', preferred_username: 'admin', given_name: 'Ada', roles: ['acheteur', 'admin'] },
 }
 
 const base64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
@@ -70,11 +72,12 @@ export async function mockKeycloak(page, user) {
   })
 }
 
-// Lit les rôles du jeton envoyé à l'API, comme le ferait la passerelle.
-function rolesOf(request) {
+// Lit le jeton envoyé à l'API (sub et rôles), comme le ferait la passerelle.
+function claimsOf(request) {
   const token = (request.headers().authorization || '').replace(/^Bearer /, '')
   try {
-    return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).realm_access.roles
+    const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())
+    return { sub: claims.sub, roles: claims.realm_access.roles }
   } catch {
     return null
   }
@@ -102,13 +105,18 @@ function validItem(body) {
 }
 
 /**
- * API simulée avec un catalogue en mémoire. Renvoie les appels d'écriture reçus : [{ method, path, body }].
+ * API simulée avec un catalogue en mémoire, mêmes règles que la passerelle et le catalogue (PR #10) :
+ *   - POST : rôle admin ou vendeur, l'item appartient à son créateur (owner_id = sub) ;
+ *   - PUT et DELETE : rôle admin pour tous les items, ou vendeur propriétaire de l'item (sinon 404) ;
+ *   - autre rôle : 403.
+ * L'item 1 appartient au compte `vendeur`, l'item 2 à un autre vendeur.
+ * Renvoie les appels d'écriture reçus : [{ method, path, body }].
  * `writeStatus` force une réponse d'erreur sur POST, PUT et DELETE (ex. 403).
  */
 export async function mockApi(page, { writeStatus } = {}) {
   const items = [
-    { id: 1, name: 'Polaroid Land Camera', category: 'tech', label: 'Tech rétro', price: '145.00', icon: '◉', description: 'Un appareil instantané iconique.' },
-    { id: 2, name: 'Walkman cassette', category: 'tech', label: 'Tech rétro', price: '89.90', icon: '▣', description: 'La musique partout, version 1980.' },
+    { id: 1, name: 'Polaroid Land Camera', category: 'tech', label: 'Tech rétro', price: '145.00', icon: '◉', description: 'Un appareil instantané iconique.', owner_id: USERS.vendeur.sub },
+    { id: 2, name: 'Walkman cassette', category: 'tech', label: 'Tech rétro', price: '89.90', icon: '▣', description: 'La musique partout, version 1980.', owner_id: 'other-seller-id' },
   ]
   let nextId = 3
   const writes = []
@@ -136,13 +144,17 @@ export async function mockApi(page, { writeStatus } = {}) {
     writes.push({ method, path: url.pathname, body })
     if (writeStatus) return json(route, writeStatus, { error: 'Forced error' })
 
-    // Passerelle : jeton puis rôle vendeur.
-    const roles = rolesOf(request)
-    if (!roles) return json(route, 401, { error: 'Bearer token required' })
-    if (!roles.includes('vendeur')) return json(route, 403, { error: 'Seller role required' })
+    // Passerelle : jeton valide, puis rôle admin ou vendeur.
+    const claims = claimsOf(request)
+    if (!claims) return json(route, 401, { error: 'Bearer token required' })
+    const isSeller = claims.roles.includes('vendeur')
+    const isAdmin = claims.roles.includes('admin')
+    if (!isAdmin && !isSeller) return json(route, 403, { error: 'Required role missing' })
 
     if (method === 'DELETE') {
-      const index = items.findIndex((candidate) => candidate.id === Number(itemMatch[1]))
+      const index = items.findIndex(
+        (candidate) => candidate.id === Number(itemMatch[1]) && (isAdmin || candidate.owner_id === claims.sub),
+      )
       if (index === -1) return json(route, 404, { error: 'Item not found' })
       items.splice(index, 1)
       return route.fulfill({ status: 204, headers: CORS })
@@ -153,13 +165,14 @@ export async function mockApi(page, { writeStatus } = {}) {
     const stored = { ...valid, price: valid.price.toFixed(2) }
 
     if (method === 'POST') {
-      const created = { id: nextId++, ...stored }
+      const created = { id: nextId++, ...stored, owner_id: claims.sub }
       items.push(created)
       return json(route, 201, created)
     }
 
+    // Un vendeur ne modifie que ses propres items (l'item d'un autre donne 404) ; un admin les modifie tous.
     const item = findItem()
-    if (!item) return json(route, 404, { error: 'Item not found' })
+    if (!item || (!isAdmin && item.owner_id !== claims.sub)) return json(route, 404, { error: 'Item not found' })
     Object.assign(item, stored)
     return json(route, 200, item)
   })

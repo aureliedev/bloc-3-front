@@ -5,12 +5,13 @@ import { useAuth } from '../hooks/useAuth.js'
 import { useItem } from '../hooks/useItems.js'
 import { useToast } from '../hooks/useToast.js'
 import { describeItemError } from '../utils/apiErrors.js'
+import { canEditItem } from '../utils/permissions.js'
 
-// Modification d'un item, prix compris (rôle vendeur). L'API remplace l'item entier : PUT /api/items/:id.
+// Modification d'un item, prix compris (admin : tous les items ; vendeur : ses propres items). L'API remplace l'item entier : PUT /api/items/:id.
 export default function SellerItemEdit() {
   const { id } = useParams()
   const { item, error, loading } = useItem(id)
-  const { getToken } = useAuth()
+  const auth = useAuth()
   const { showToast } = useToast()
   const navigate = useNavigate()
 
@@ -29,8 +30,22 @@ export default function SellerItemEdit() {
     )
   }
 
+  // Item d'un autre vendeur (compte vendeur sans rôle admin) : l'API refuserait la modification (404).
+  if (!canEditItem(auth, item)) {
+    return (
+      <section className="page-main narrow">
+        <p className="eyebrow">Espace vendeur</p>
+        <h1>Modification impossible</h1>
+        <p className="muted">Vous ne pouvez modifier que les items que vous avez créés.</p>
+        <Link className="primary-button" to={`/produit/${item.id}`}>
+          Retour à l'item
+        </Link>
+      </section>
+    )
+  }
+
   async function handleSubmit(values) {
-    const updated = await updateItem(await getToken(), item.id, values)
+    const updated = await updateItem(await auth.getToken(), item.id, values)
     showToast(`${updated.name} a été mis à jour.`)
     navigate(`/produit/${updated.id}`)
   }

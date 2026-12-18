@@ -1,8 +1,10 @@
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.js'
+import { canCreateItem } from '../utils/permissions.js'
 
 export default function Header() {
-  const { isAuthenticated, isSeller, user, logout } = useAuth()
+  const auth = useAuth()
+  const { isAuthenticated, user, logout } = auth
   const location = useLocation()
   // Page actuelle, transmise à la page Connexion : on y revient après la connexion (voir pages/Login.jsx).
   // Depuis la page Connexion elle-même, on garde la page d'origine déjà connue.
@@ -22,7 +24,7 @@ export default function Header() {
         </NavLink>
         <NavLink to="/catalogue">Catalogue</NavLink>
         <NavLink to="/concept">Le concept</NavLink>
-        {isSeller && <NavLink to="/vendeur/items/nouveau">Nouvel item</NavLink>}
+        {canCreateItem(auth) && <NavLink to="/vendeur/items/nouveau">Nouvel item</NavLink>}
         {isAuthenticated ? (
           <>
             <NavLink to="/profil" className="nav-user">

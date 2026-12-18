@@ -5,13 +5,15 @@ import { useAuth } from '../hooks/useAuth.js'
 import { useItem } from '../hooks/useItems.js'
 import { useToast } from '../hooks/useToast.js'
 import { describeItemError } from '../utils/apiErrors.js'
+import { canDeleteItem, canEditItem } from '../utils/permissions.js'
 import { formatPrice } from '../utils/format.js'
 
-// Détail d'un item : GET /api/items/:id. Un vendeur peut aussi le modifier ou le supprimer.
+// Détail d'un item : GET /api/items/:id. Selon ses droits (utils/permissions.js), l'utilisateur peut aussi
+// le modifier ou le supprimer.
 export default function Product() {
   const { id } = useParams()
   const { item, error, loading } = useItem(id)
-  const { isSeller, getToken } = useAuth()
+  const auth = useAuth()
   const { showToast } = useToast()
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
@@ -35,7 +37,7 @@ export default function Product() {
     if (!window.confirm(`Supprimer définitivement « ${item.name} » du catalogue ?`)) return
     setDeleting(true)
     try {
-      await deleteItem(await getToken(), item.id)
+      await deleteItem(await auth.getToken(), item.id)
       showToast(`${item.name} a été supprimé.`)
       navigate('/catalogue')
     } catch (deleteError) {
@@ -57,15 +59,15 @@ export default function Product() {
         <p className="detail-description">{item.description}</p>
         <strong className="detail-price">{formatPrice(item.price)}</strong>
         <div className="detail-actions">
-          {isSeller && (
-            <>
-              <Link className="primary-button" to={`/vendeur/items/${item.id}/modifier`}>
-                Modifier l'item
-              </Link>
-              <button className="ghost-button" type="button" onClick={handleDelete} disabled={deleting}>
-                {deleting ? 'Suppression…' : 'Supprimer'}
-              </button>
-            </>
+          {canEditItem(auth, item) && (
+            <Link className="primary-button" to={`/vendeur/items/${item.id}/modifier`}>
+              Modifier l'item
+            </Link>
+          )}
+          {canDeleteItem(auth, item) && (
+            <button className="ghost-button" type="button" onClick={handleDelete} disabled={deleting}>
+              {deleting ? 'Suppression…' : 'Supprimer'}
+            </button>
           )}
           <Link className="secondary-link" to="/catalogue">
             ← Retour au catalogue

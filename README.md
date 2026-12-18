@@ -125,6 +125,7 @@ Les tests [Playwright](https://playwright.dev) du dossier `e2e/` couvrent la ges
 - un vendeur modifie le prix d'un item (le `PUT` envoie l'item complet) et voit la nouvelle valeur ;
 - un vendeur crée un item puis le supprime ;
 - une saisie invalide (prix vide, négatif, plus de deux décimales ou texte, nom vide, icône trop longue) est refusée champ par champ sans appel à l'API, et un refus `403` de l'API est affiché clairement ;
+- un vendeur ne voit ni « Modifier » ni « Supprimer » sur l'item d'un autre vendeur ; un admin peut modifier et supprimer cet item, et créer des items ;
 - un acheteur ne voit pas les actions et obtient « Accès réservé aux vendeurs » en ouvrant directement les pages ; un visiteur est envoyé vers la connexion.
 
 ```bash
@@ -174,15 +175,19 @@ git push
 
 ## Rôles
 
-| Action                                | Visiteur (non connecté) | Acheteur (rôle par défaut) | Vendeur (rôle `vendeur`) |
-| ------------------------------------- | :---------------------: | :------------------------: | :----------------------: |
-| Voir les items et le détail d'un item |           ✅            |             ✅             |            ✅            |
-| Voir son profil                       |           ❌            |             ✅             |            ✅            |
-| Créer un item                         |           ❌            |             ❌             |            ✅            |
-| Modifier un item (dont son prix)      |           ❌            |             ❌             |            ✅            |
-| Supprimer un item                     |           ❌            |             ❌             |            ✅            |
+| Action                                | Visiteur | Acheteur (rôle par défaut) |     Vendeur (rôle `vendeur`)      | Admin (rôle `admin`) |
+| ------------------------------------- | :------: | :------------------------: | :-------------------------------: | :------------------: |
+| Voir les items et le détail d'un item |    ✅    |             ✅             |                ✅                 |          ✅          |
+| Voir son profil                       |    ❌    |             ✅             |                ✅                 |          ✅          |
+| Créer un item                         |    ❌    |             ❌             |                ✅                 |          ✅          |
+| Modifier un item (dont son prix)      |    ❌    |             ❌             | ✅ ses propres items uniquement   |  ✅ tous les items   |
+| Supprimer un item                     |    ❌    |             ❌             | ✅ ses propres items uniquement   |  ✅ tous les items   |
 
-Les rôles `acheteur` et `vendeur` sont des rôles du realm Keycloak, lus dans le jeton d'accès (`realm_access.roles`). Le front ne s'en sert que pour l'affichage : les boutons vendeur et les pages `/vendeur/...` sont réservés au rôle `vendeur`. C'est la passerelle API qui refuse réellement l'action (`403`) aux autres comptes. Le compte de démonstration `vendeur` possède ce rôle (voir le README de `bloc-3-back`).
+Ces règles sont celles de l'API (`bloc-3-back`, PR #10). Les rôles sont lus dans le jeton d'accès Keycloak (`realm_access.roles`) et le propriétaire d'un item est l'identifiant Keycloak (`sub`) du compte qui l'a créé. Les pages `/vendeur/...` sont ouvertes aux rôles `vendeur` et `admin`. Le front ne s'en sert que pour l'affichage (`src/utils/permissions.js`) : il masque les boutons « Modifier l'item » et « Supprimer » quand l'action n'est pas permise. C'est l'API qui refuse réellement l'action : `403` sans le rôle nécessaire, `404` quand un vendeur vise l'item d'un autre vendeur.
+
+> Pour savoir à qui appartient un item, le front lit le champ `owner_id` renvoyé par `GET /api/items` (`null` pour un item sans propriétaire, que seul un admin peut alors modifier ou supprimer). Si ce champ est absent, le front affiche les actions à tous les vendeurs et laisse l'API refuser celles qui portent sur l'item d'un autre.
+
+Un compte peut avoir plusieurs rôles : le compte de démonstration `admin` a `acheteur` et `admin`, le compte `vendeur` a `acheteur` et `vendeur` (voir le README de `bloc-3-back`).
 
 ## API attendue
 
@@ -193,13 +198,13 @@ Format d'un item : `{ id, name, category, label, price, icon, description }`.
 | -------- | ---------------- | ------- | -------------------------------------------------------------------- |
 | `GET`    | `/api/items`     | Public  | Liste des items du magasin                                           |
 | `GET`    | `/api/items/:id` | Public  | Détail d'un item (`404` s'il n'existe pas)                           |
-| `POST`   | `/api/items`     | Vendeur | Crée un item à partir de l'item complet en JSON ; renvoie `201` et l'item |
-| `PUT`    | `/api/items/:id` | Vendeur | Remplace tous les champs de l'item (JSON complet) ; renvoie `200` et l'item |
-| `DELETE` | `/api/items/:id` | Vendeur | Supprime l'item ; renvoie `204`                                      |
+| `POST`   | `/api/items`     | Vendeur ou admin | Crée un item à partir de l'item complet en JSON ; son créateur en devient propriétaire ; renvoie `201` et l'item |
+| `PUT`    | `/api/items/:id` | Admin, ou vendeur propriétaire | Remplace tous les champs de l'item (JSON complet) ; renvoie `200` et l'item, `404` si l'item appartient à un autre vendeur |
+| `DELETE` | `/api/items/:id` | Admin, ou vendeur propriétaire | Supprime l'item ; renvoie `204`, `404` si un vendeur vise l'item d'un autre |
 
 Le corps de `POST` et `PUT` contient tous les champs : `name` (≤ 120 caractères), `category` (≤ 40), `label` (≤ 80), `price` (nombre ≥ 0, deux décimales au plus), `icon` (≤ 8 caractères) et `description`. Un champ manquant ou invalide donne `400` ; le formulaire du front applique les mêmes règles avant l'envoi. Si le prix change, le back publie un événement Kafka `item.price-changed`.
 
-Les routes d'écriture reçoivent le jeton Keycloak dans l'en-tête `Authorization: Bearer <token>` : la passerelle vérifie sa signature, son émetteur (`http://localhost:8180/realms/collector-shop`) et son audience (`collector-api`), puis répond `401` sans jeton valide et `403` sans le rôle `vendeur`.
+Les routes d'écriture reçoivent le jeton Keycloak dans l'en-tête `Authorization: Bearer <token>` : la passerelle vérifie sa signature, son émetteur (`http://localhost:8180/realms/collector-shop`) et son audience (`collector-api`), puis répond `401` sans jeton valide et `403` sans le rôle `vendeur` ou `admin`.
 
 ## Structure du code
 
